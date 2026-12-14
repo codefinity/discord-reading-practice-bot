@@ -1,0 +1,20 @@
+[project]
+name = "discord-reading-practice-bot"
+version = "0.1.0"
+description = "A Discord bot that runs timed reading practice sessions with a queue of readers."
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "aiosqlite>=0.22.1",
+    "discord-py>=2.7.1",
+    "python-dotenv>=1.2.4",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
