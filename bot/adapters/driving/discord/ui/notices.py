@@ -3,8 +3,9 @@
 The card is the bot's only message in the channel, so that it stays the last
 one (see session_runner.py). What the bot has to tell members is therefore
 the card's text: the heads-up for the next reader (feature 11), the start of a
-turn (feature 8), a turn ended early or skipped, the queue closed or
-reopened, the session paused or resumed, and a new moderator (feature 4). The members it is for are mentioned once, when the card is posted with it;
+turn (feature 8), a turn ended early or skipped, an empty queue the session
+waits on (feature 12), the queue closed or reopened, the session paused or
+resumed, and a new moderator (feature 4). The members it is for are mentioned once, when the card is posted with it;
 when the card is posted again to stay at the bottom, the text stays but nobody
 is mentioned again.
 """
@@ -14,7 +15,7 @@ from dataclasses import dataclass
 import discord
 
 from bot.adapters.driving.discord.ui.messages import format_duration
-from bot.core.domain.reading_session import ReaderSkipped, ReaderWarned, Turn
+from bot.core.domain.reading_session import ReaderSkipped, ReaderWarned, Turn, WaitingForReaders
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,15 @@ def queue_notice(queue_open: bool) -> Notice:
     else:
         text = "\N{LOCK} The moderator closed the queue: nobody else can join it."
     return Notice(text=text, mention_ids=())
+
+
+def waiting_notice(event: WaitingForReaders) -> Notice:
+    """Feature 12: nobody is in the queue, and the session waits for someone to join. Nobody is mentioned."""
+    return Notice(
+        text="\N{HOURGLASS WITH FLOWING SAND} The queue is empty. Click **Join queue** to read: "
+        f"the session ends {discord.utils.format_dt(event.ends_at, 'R')} if nobody joins.",
+        mention_ids=(),
+    )
 
 
 def paused_notice() -> Notice:

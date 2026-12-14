@@ -39,6 +39,7 @@ from bot.adapters.driving.discord.ui.moderator_controls import (
 from bot.adapters.driving.discord.ui.notices import turn_ended_notice
 from bot.core.domain.errors import DomainError
 from bot.core.domain.reading_session import (
+    EMPTY_QUEUE_WAIT,
     HEADS_UP_TIME,
     START_TIME_LIMIT,
     TURN_BUFFER,
@@ -164,6 +165,12 @@ def panel_embed(view: SessionView, now: datetime) -> discord.Embed:
         if view.reading is not None:
             bar, _ = timer(view.reading.started_at, view.reading.ends_at, view.paused_at)
             reading = f"<@{view.reading.reader_id}>\n{bar}"
+        elif view.waiting_until is not None:
+            left = format_duration(view.waiting_until - view.paused_at)
+            reading = (
+                "Nobody: the queue is empty. Unless someone joins, the session ends "
+                f"{left} after it resumes."
+            )
         else:
             wait = view.next_turn_at - view.paused_at
             when = (
@@ -184,6 +191,11 @@ def panel_embed(view: SessionView, now: datetime) -> discord.Embed:
             bar, colour = timer(view.reading.started_at, view.reading.ends_at, now)
             embed.colour = colour
             reading = f"<@{view.reading.reader_id}>\n{bar}"
+        elif view.waiting_until is not None:
+            reading = (
+                "Nobody: the queue is empty. Click **Join queue** to read. Unless someone joins, "
+                f"the session ends {discord.utils.format_dt(view.waiting_until, 'R')}."
+            )
         else:
             starts = discord.utils.format_dt(view.next_turn_at, "R")
             if view.turns_taken == 0:
@@ -199,7 +211,7 @@ def panel_embed(view: SessionView, now: datetime) -> discord.Embed:
         text=f"The next reader is mentioned {_seconds(HEADS_UP_TIME)} seconds before their turn, "
         f"and turns are {_seconds(TURN_BUFFER)} seconds apart. A reader who isn't in the voice "
         "channel when their turn is due is skipped. If nobody is in the queue when a turn is due, "
-        "the session ends."
+        f"the session waits {_minutes(EMPTY_QUEUE_WAIT)} minutes for someone to join, then ends."
     )
     return embed
 
@@ -220,8 +232,8 @@ def final_embed(ended: SessionEnded | None) -> discord.Embed:
             description = "The queue was closed, and nobody in it was left to read, so the session ended."
         case SessionEnded(reason=EndReason.QUEUE_EMPTY):
             description = (
-                "Nobody in the voice channel was waiting in the queue when a turn was due, "
-                "so the session ended."
+                f"Nobody joined the queue in the {_minutes(EMPTY_QUEUE_WAIT)} minutes after it "
+                "emptied, so the session ended."
             )
         case SessionEnded(reason=EndReason.ENDED_BY_MODERATOR, moderator_id=moderator_id):
             description = f"<@{moderator_id}> ended the session."

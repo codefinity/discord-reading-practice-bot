@@ -17,7 +17,7 @@ class SessionProgress:
     """What AdvanceSession did, and when to call it again."""
 
     events: tuple[SessionEvent, ...]
-    """What members must be told, in order: ReaderWarned, ReaderSkipped and TurnStarted."""
+    """What members must be told, in order: ReaderWarned, ReaderSkipped, TurnStarted, WaitingForReaders and PauseTimedOut."""
     ended: SessionEnded | None
     """How the session ended, once it has. It is then gone, and next_due is None."""
     next_due: datetime | None

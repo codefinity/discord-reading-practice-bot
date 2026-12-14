@@ -39,11 +39,13 @@ class SessionView:
     """The members waiting to read, first in line first."""
     queue_open: bool
     """False once the moderator has closed the queue."""
+    waiting_until: datetime | None
+    """While a turn is due and nobody is in the queue: when the session ends if nobody joins."""
     paused_at: datetime | None
     """When the moderator paused the session; None while it runs.
 
-    While it is paused, ends_at, next_turn_at and the reading turn's times
-    are as they would be if it resumed at paused_at.
+    While it is paused, ends_at, next_turn_at, waiting_until and the reading
+    turn's times are as they would be if it resumed at paused_at.
     """
     resumes_by: datetime | None
     """When a paused session resumes by itself."""

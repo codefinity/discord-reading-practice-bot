@@ -20,7 +20,7 @@ Both are typed as minutes (`30`) or minutes and seconds (`1:30`). Both are requi
 When the popup is submitted, the bot posts the session's **card** in the channel. The session waits there, with its total time not yet counting down, while readers join the queue.
 
 ## Start the session
-The moderator's blue **Start session** button starts the session: its total time starts counting down, and the first turn starts **20 seconds** later, so the first reader is told as early as every other (see 11). The button is refused while nobody is in the queue, because the session would end as soon as its first turn was due (see 12). Once the session has started, the button is no longer on the card.
+The moderator's blue **Start session** button starts the session: its total time starts counting down, and the first turn starts **20 seconds** later, so the first reader is told as early as every other (see 11). The button is refused while nobody is in the queue: there would be nobody to read. Once the session has started, the button is no longer on the card.
 
 A session its moderator doesn't start within **15 minutes** is cancelled, so that a forgotten session doesn't hold its channel. The card says when that will happen.
 
@@ -46,7 +46,7 @@ The **Leave queue** button takes the member out of the queue. Everyone behind th
 ## Close the queue
 The moderator's **Close queue** button closes the queue, before or after the start: nobody else can join it, and that includes the reader joining again for another turn. Members already in the queue keep their places and read as usual, and they can still leave. On the card, **Join queue** is greyed out, the queue says it is closed, and the line above the card tells everyone. The button then reads **Reopen queue**, which lets members join again.
 
-Once everyone in a closed queue has read, the next turn finds the queue empty and the session ends (see 12); the summary says the queue was closed.
+Once everyone in a closed queue has read, the next turn finds the queue empty and the session ends at once, without the 5-minute wait of feature 12, since nobody can join; the summary says the queue was closed.
 
 ## 8. Visual timer
 When a reader's turn starts, the bot posts the card again at the bottom of the channel, mentioning the reader ("it's your turn to read! You have 3:00."), and deletes the old card. The card shows the reader with a timer: a bar of 10 squares and the time left (3:00, 2:55, ...), redrawn every 5 seconds with the session's countdown. The bar shrinks as time runs out, and turns from green to yellow (half the time left) to red (the last fifth). Discord limits how often a bot can edit a message, so it can't be redrawn every second. The times the card shows as "in 2 minutes" count down by themselves.
@@ -76,7 +76,9 @@ The moderator's red **End session** button ends the session at once, with no con
 20 seconds before a turn starts, the bot posts the card again with a line that mentions the first member in the queue ("you're reading next! Your turn starts in 20 seconds."). When their turn starts, that line is replaced. A member who joins, or becomes first because someone left, less than 20 seconds before the turn is told straight away. If the session will end before that turn (see 12), nobody is told.
 
 ## 12. End the session when the queue is empty
-When a turn is due and nobody is in the queue (or nobody in it is in the voice channel), the session ends. Readers therefore have the 10 seconds between turns to join; a reader who finishes while the queue is empty ends the session, unless someone joins in those 10 seconds.
+When a turn is due and nobody is in the queue (or nobody in it is in the voice channel), the session **waits 5 minutes** for someone to join. The line above the card says so, and the card says when the session will end. A member who joins during the wait is told at once that they're reading next, and their turn starts 20 seconds later. If nobody joins in those 5 minutes, the session ends.
+
+The session's time keeps counting down during the wait, so the session can still end sooner because its time is up (see below). A pause stops the wait too. With the queue closed, nobody can join, so the session ends at once instead of waiting.
 
 The session also ends when its total time is up. A turn never runs past the session's end: it is cut short. No turn starts with less than 30 seconds left; the session ends instead.
 
@@ -93,11 +95,13 @@ The bot keeps a record of each session that started in its database: the channel
 - The heads-up is a mention on the card, not a direct message: direct messages fail for members who have turned them off.
 - A closed queue can be reopened. Closing it keeps everyone already in it, and leaving still works.
 - A pause stops both timers and moves the session's end later; it ends by itself after 30 minutes (`MAX_PAUSE_TIME`), when the session resumes rather than ends, so the database needs no new end reason. A session can't be paused before it starts.
+- During the 5-minute wait for readers (`EMPTY_QUEUE_WAIT`), the session's time keeps counting down; a reader who joins reads 20 seconds later; a closed queue doesn't wait.
 - One **Next reader** button serves both the reader (finish early) and the moderator (skip). A skipped reader leaves the queue; they can join again.
 - The moderator doesn't need to be in the voice channel, unless they read.
 - Anyone can use `/readingpractice`. Server admins can restrict it to some roles or channels in **Server Settings > Integrations**.
 
 ## Decisions taken with the user
+- With nobody in the queue, the session waits 5 minutes for someone to join before it ends.
 - The moderator can pause the session and resume it.
 - The moderator can close the queue, so that nobody else can join it.
 - A reader can finish their turn early, and the moderator can skip a reader who isn't there.

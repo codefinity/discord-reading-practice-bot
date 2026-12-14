@@ -1,6 +1,6 @@
 # Reading practice bot for Discord
 
-This Discord bot runs timed reading practice sessions for a group in a voice channel. A member opens a session with `/readingpractice` and becomes its moderator. Readers in the voice channel join a queue with a button, the moderator starts the session, and the readers read one at a time, each with a visual timer. The bot mentions the next reader 20 seconds before their turn, leaves 10 seconds between readers, and ends the session when its time is up or nobody is waiting.
+This Discord bot runs timed reading practice sessions for a group in a voice channel. A member opens a session with `/readingpractice` and becomes its moderator. Readers in the voice channel join a queue with a button, the moderator starts the session, and the readers read one at a time, each with a visual timer. The bot mentions the next reader 20 seconds before their turn, leaves 10 seconds between readers, and ends the session when its time is up or nobody has joined the queue for 5 minutes.
 
 ## How it works
 
@@ -10,7 +10,7 @@ This Discord bot runs timed reading practice sessions for a group in a voice cha
 4. **20 seconds** before each turn, the bot mentions the next reader on the card.
 5. When a turn starts, the card mentions the reader and shows their **timer**: a bar of squares that shrinks and turns from green to yellow to red, next to the time left, redrawn every 5 seconds.
 6. When the reader's time is up, or they click **Next reader** to finish early, the next reader starts **10 seconds** later. A reader who isn't in the voice channel when their turn is due is skipped.
-7. The session ends when its total time is up, when a turn is due and **nobody is in the queue**, or when the moderator ends it. The card then shows a summary: why it ended, how many turns were read and how long it lasted.
+7. When a turn is due and **nobody is in the queue**, the session waits **5 minutes** for someone to join; a reader who joins then reads 20 seconds later. The session ends when its total time is up, when nobody has joined by the end of that wait (at once if the moderator closed the queue), or when the moderator ends it. The card then shows a summary: why it ended, how many turns were read and how long it lasted.
 
 The card is always the **last message in the channel**: when someone posts below it, the bot posts it again at the bottom and deletes the old one.
 

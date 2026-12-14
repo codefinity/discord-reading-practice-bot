@@ -35,7 +35,9 @@ from tests.fakes import CHANNEL_ID, MODERATOR_ID, READER_A, READER_B, VOICE_ID, 
 GREEN, YELLOW, RED, BLUE, EMPTY = "🟩", "🟨", "🟥", "🟦", "⬛"
 
 
-def view(*, reading=None, queue=(), turns_taken=0, started=True, queue_open=True, paused_at=None) -> SessionView:
+def view(
+    *, reading=None, queue=(), turns_taken=0, started=True, queue_open=True, paused_at=None, waiting_until=None
+) -> SessionView:
     """The card's view of a 30-minute session opened at 0, and started at 40 unless started is False."""
     return SessionView(
         channel_id=CHANNEL_ID,
@@ -50,6 +52,7 @@ def view(*, reading=None, queue=(), turns_taken=0, started=True, queue_open=True
         next_turn_at=at(60) if started else None,
         queue=queue,
         queue_open=queue_open,
+        waiting_until=waiting_until,
         paused_at=paused_at,
         resumes_by=paused_at + timedelta(minutes=30) if paused_at is not None else None,
         turns_taken=turns_taken,
@@ -236,6 +239,17 @@ def test_a_closed_queue_shows_on_the_card_with_reopen_queue_and_join_queue_greye
     assert empty.value == "Empty, and closed."
 
 
+def test_while_the_queue_is_empty_the_card_says_when_the_session_ends():
+    [_, now_reading, _] = panel_embed(view(turns_taken=1, waiting_until=at(550)), at(300)).fields
+    assert now_reading.value == (
+        "Nobody: the queue is empty. Click **Join queue** to read. Unless someone joins, "
+        f"the session ends <t:{int(at(550).timestamp())}:R>."
+    )
+    paused = view(turns_taken=1, waiting_until=at(550), paused_at=at(300))
+    [_, now_reading, _] = panel_embed(paused, at(900)).fields
+    assert now_reading.value.endswith("the session ends 4:10 after it resumes.")
+
+
 def test_a_long_queue_is_cut_short():
     text = queue_text(tuple(range(1, 26)))
     assert text.splitlines()[-2:] == ["20. <@20>", "…and 5 more"]
@@ -298,7 +312,7 @@ def test_two_notices_at_once_show_and_mention_both():
     ("reason", "says"),
     [
         (EndReason.TIME_UP, "Time's up!"),
-        (EndReason.QUEUE_EMPTY, "Nobody in the voice channel was waiting in the queue"),
+        (EndReason.QUEUE_EMPTY, "Nobody joined the queue in the 5 minutes after it emptied"),
         (EndReason.ENDED_BY_MODERATOR, f"<@{MODERATOR_ID}> ended the session."),
         (EndReason.INTERRUPTED, "The session has ended."),
     ],

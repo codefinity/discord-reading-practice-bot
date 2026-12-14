@@ -4,6 +4,8 @@ Times are in seconds after T0, when the session is opened. The moderator
 starts it at 40. With the defaults (30 minutes, 3 minutes for each reader),
 the first turn is then due at 60, so its reader is warned at once, and it runs
 until 240. The next turn is due at 250. The session's time is up at 1840.
+With nobody in the queue when a turn is due, it waits 5 minutes (300 seconds)
+for someone to join.
 """
 
 from datetime import timedelta
@@ -30,6 +32,7 @@ from bot.core.domain.reading_session import (
     ReaderWarned,
     Turn,
     TurnStarted,
+    WaitingForReaders,
 )
 from tests.fakes import (
     MODERATOR_ID,
@@ -306,7 +309,12 @@ def test_a_reader_not_in_the_voice_channel_when_their_turn_is_due_is_skipped():
 def test_the_session_ends_when_nobody_in_the_queue_is_in_the_voice_channel():
     session = started_session(readers=(READER_A, READER_B))
     session.advance(at(40))
-    assert session.advance(at(60), in_voice=set()) == [ReaderSkipped(READER_A), ReaderSkipped(READER_B)]
+    assert session.advance(at(60), in_voice=set()) == [
+        ReaderSkipped(READER_A),
+        ReaderSkipped(READER_B),
+        WaitingForReaders(ends_at=at(360)),
+    ]
+    session.advance(at(360), in_voice=set())
     assert session.ended is not None and session.ended.reason == EndReason.QUEUE_EMPTY
 
 
@@ -328,8 +336,7 @@ def test_the_reader_can_finish_early_and_the_next_turn_starts_10_seconds_later()
 def test_the_moderator_can_skip_the_reader():
     session = reading_a_from_60()
     assert session.end_turn(MODERATOR_ID, at(70)) == READER_A
-    session.advance(at(80))
-    assert session.ended is not None and session.ended.reason == EndReason.QUEUE_EMPTY
+    assert session.advance(at(80)) == [WaitingForReaders(ends_at=at(380))]  # nobody is next
 
 
 def test_nobody_else_can_end_the_turn():
@@ -406,27 +413,59 @@ def test_a_turn_ended_during_a_pause_is_followed_10_seconds_after_resuming():
 # --- Feature 12, and the session's time ---------------------------------------
 
 
-def test_the_session_ends_when_everyone_leaves_before_the_first_turn():
+def test_with_nobody_in_the_queue_the_session_waits_5_minutes_then_ends():
     session = started_session()
     session.leave(READER_A)
-    assert session.advance(at(60)) == []
+    assert session.advance(at(60)) == [WaitingForReaders(ends_at=at(360))]
+    assert session.ended is None
+    assert session.next_due(at(60)) == at(360)
+    assert session.advance(at(359)) == []  # told only once
+    assert session.advance(at(360)) == []
     assert session.ended is not None
     assert (session.ended.reason, session.ended.ended_at, session.ended.turns_taken) == (
         EndReason.QUEUE_EMPTY,
-        at(60),
+        at(360),
         0,
     )
     assert session.ended.started_at == at(40)
-    assert session.next_due(at(60)) is None
+    assert session.next_due(at(360)) is None
 
 
-def test_the_session_ends_when_a_turn_is_due_and_the_queue_is_empty():
+def test_the_session_waits_when_a_turn_is_due_and_the_queue_is_empty():
     session = reading_a_from_60()
     session.advance(at(240))
-    assert session.ended is None  # someone may still join in the 10 seconds between turns
-    session.advance(at(250))
+    assert session.advance(at(250)) == [WaitingForReaders(ends_at=at(550))]
+    session.advance(at(550))
     assert session.ended is not None
     assert (session.ended.reason, session.ended.turns_taken) == (EndReason.QUEUE_EMPTY, 1)
+
+
+def test_a_member_who_joins_during_the_wait_is_told_at_once_and_reads_20_seconds_later():
+    session = reading_a_from_60()
+    session.advance(at(250))
+    session.join(READER_B, VOICE_ID)
+    assert session.advance(at(300)) == warned(READER_B, 320)
+    assert session.waiting_until is None
+    assert session.advance(at(320)) == started(READER_B, 320, 500)
+
+
+def test_the_wait_ends_sooner_when_the_session_has_no_time_left_for_a_turn():
+    # 5 minutes from 40: the session's time is up at 340, so a turn fits until 310.
+    session = reading_a_from_60(session_minutes=5)
+    session.advance(at(250))
+    assert session.next_due(at(250)) == at(310)
+    session.advance(at(311))
+    assert session.ended is not None and session.ended.reason == EndReason.TIME_UP
+
+
+def test_a_pause_during_the_wait_moves_its_end_later():
+    session = reading_a_from_60()
+    session.advance(at(250))  # waits until 550
+    session.set_paused(True, at(300))
+    session.set_paused(False, at(400))
+    assert session.waiting_until == at(650)
+    session.advance(at(600))
+    assert session.ended is None
 
 
 def test_a_turn_is_cut_short_at_the_end_of_the_session():

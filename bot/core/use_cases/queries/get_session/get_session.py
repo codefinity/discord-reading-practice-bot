@@ -32,6 +32,7 @@ class GetSession(GetSessionUseCase):
             next_turn_at=session.next_turn_at,
             queue=tuple(session.queue),
             queue_open=session.queue_open,
+            waiting_until=session.waiting_until,
             paused_at=session.paused_at,
             resumes_by=session.resumes_by,
             turns_taken=session.turns_taken,

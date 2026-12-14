@@ -6,7 +6,14 @@ starts it at 40 (see test_timeline.py).
 
 import asyncio
 
-from bot.core.domain.reading_session import EndReason, ReaderSkipped, ReaderWarned, Turn, TurnStarted
+from bot.core.domain.reading_session import (
+    EndReason,
+    ReaderSkipped,
+    ReaderWarned,
+    Turn,
+    TurnStarted,
+    WaitingForReaders,
+)
 from bot.core.ports.driving.commands.housekeeping import SessionProgress
 from tests.fakes import (
     CHANNEL_ID,
@@ -51,8 +58,14 @@ def test_a_whole_session_from_opening_to_an_empty_queue(use_cases, clock, sessio
         TurnStarted(Turn(reader_id=READER_B, started_at=at(250), ends_at=at(430))),
     )
 
-    assert advance(use_cases, clock, 430).ended is None  # 10 seconds for someone to join
-    progress = advance(use_cases, clock, 440)
+    assert advance(use_cases, clock, 430).ended is None
+    progress = advance(use_cases, clock, 440)  # nobody is in the queue: the session waits 5 minutes
+    assert (progress.events, progress.ended, progress.next_due) == (
+        (WaitingForReaders(ends_at=at(740)),),
+        None,
+        at(740),
+    )
+    progress = advance(use_cases, clock, 740)
     assert progress.events == ()
     assert progress.ended is not None
     assert (progress.ended.reason, progress.ended.turns_taken) == (EndReason.QUEUE_EMPTY, 2)

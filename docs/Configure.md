@@ -85,6 +85,7 @@ These are set in code, in `bot/core/domain/reading_session.py`, not in `.env`:
 | `START_TIME_LIMIT` | a session not started within 15 minutes is cancelled |
 | `MAX_PAUSE_TIME` | a pause lasts at most 30 minutes, then the session resumes by itself |
 | `TURN_BUFFER` | 10 seconds between turns |
+| `EMPTY_QUEUE_WAIT` | with nobody in the queue when a turn is due, the session waits 5 minutes for someone to join, then ends |
 | `HEADS_UP_TIME` | the next reader is mentioned 20 seconds before their turn; the first turn starts 20 seconds after **Start session** |
 | `MIN_SESSION_TIME`, `MAX_SESSION_TIME` | a session lasts 2 minutes to 4 hours, extensions included |
 | `MIN_TURN_TIME`, `MAX_TURN_TIME` | each reader gets 30 seconds to 60 minutes; no turn starts with less than 30 seconds left |

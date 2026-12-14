@@ -9,9 +9,10 @@ The next reader is told HEADS_UP_TIME before their turn starts; a reader who
 is not in the voice channel when their turn is due is skipped. The reader can
 finish their turn early, and the moderator can end it. The moderator can
 pause the session, which stops its countdown and the reader's, and resume it;
-a pause ends by itself after MAX_PAUSE_TIME. The session ends when
-its total time is up, when a turn is due and nobody is in the queue, or when
-its moderator ends it. A session that is never started is cancelled after
+a pause ends by itself after MAX_PAUSE_TIME. When a turn is due and nobody is
+in the queue, the session waits EMPTY_QUEUE_WAIT for someone to join. The
+session ends when its total time is up, when that wait is over with nobody
+in the queue, or when its moderator ends it. A session that is never started is cancelled after
 START_TIME_LIMIT.
 
 Nothing here reads the clock: whatever depends on time takes `now`, so the
@@ -51,6 +52,10 @@ HEADS_UP_TIME = timedelta(seconds=20)
 # How long an open session waits for its moderator to start it before it is
 # cancelled, so a forgotten session doesn't keep its channel forever.
 START_TIME_LIMIT = timedelta(minutes=15)
+
+# Feature 12: how long the session waits for someone to join, when a turn is
+# due and nobody is in the queue, before it ends.
+EMPTY_QUEUE_WAIT = timedelta(minutes=5)
 
 # How long a pause lasts at most. Then the session resumes by itself, so a
 # pause the moderator forgot doesn't keep the channel forever.
@@ -163,6 +168,14 @@ class SessionEnded:
 
 
 @dataclass(frozen=True)
+class WaitingForReaders:
+    """Feature 12: a turn is due and nobody is in the queue, so the session waits for someone to join."""
+
+    ends_at: datetime
+    """When the session ends if nobody has joined."""
+
+
+@dataclass(frozen=True)
 class PauseTimedOut:
     """The session was paused for MAX_PAUSE_TIME, so it resumed by itself."""
 
@@ -171,7 +184,7 @@ class PauseTimedOut:
 
 
 # What advance reports for the Discord client to tell members.
-SessionEvent = ReaderWarned | TurnStarted | ReaderSkipped | PauseTimedOut
+SessionEvent = ReaderWarned | TurnStarted | ReaderSkipped | WaitingForReaders | PauseTimedOut
 
 
 @dataclass(eq=False)
@@ -200,6 +213,8 @@ class ReadingSession:
     warned_reader_id: int | None = None
     """The member told that their turn is coming (feature 11), until their turn starts."""
     turns_taken: int = 0
+    waiting_until: datetime | None = None
+    """While a turn is due and nobody is in the queue: when the session ends if nobody joins."""
     paused_at: datetime | None = None
     """When the moderator paused the session; None while it runs."""
     paused_for: timedelta = timedelta(0)
@@ -304,8 +319,8 @@ class ReadingSession:
     def start(self, now: datetime) -> None:
         """Start the session's countdown. The first turn starts HEADS_UP_TIME later.
 
-        Raises AlreadyStarted, or QueueIsEmpty: a session started with nobody
-        waiting would end as soon as its first turn was due (feature 12).
+        Raises AlreadyStarted, or QueueIsEmpty: a session needs a reader to
+        start.
         """
         if self.started:
             raise AlreadyStarted
@@ -340,6 +355,8 @@ class ReadingSession:
         pause = max(now - self.paused_at, timedelta(0))
         self.paused_for += pause
         self.next_turn_at += pause
+        if self.waiting_until is not None:
+            self.waiting_until += pause
         if self.current is not None:
             self.current = replace(
                 self.current,
@@ -410,11 +427,14 @@ class ReadingSession:
         Call it at next_due, and whenever the session changes. Before the
         session starts, it only cancels it once START_TIME_LIMIT is over. While
         it is paused, it does nothing until MAX_PAUSE_TIME is over, and then
-        resumes it. Then it ends the turn that is over, then ends the session if there is no time
-        left for another turn, or starts the next turn if it is due (feature 9),
-        or ends the session if a turn is due and nobody is waiting (feature 12).
-        Last, it warns the first member in the queue once their turn is
-        HEADS_UP_TIME away or less (feature 11).
+        resumes it. Then it ends the turn that is over, then ends the session
+        if there is no time left for another turn, or starts the next turn if
+        it is due (feature 9). If a turn is due and nobody is waiting (feature
+        12), the session waits EMPTY_QUEUE_WAIT for someone to join, and then
+        ends; a member who joins meanwhile reads HEADS_UP_TIME later. With the
+        queue closed, nobody can join, so it ends at once. Last, it warns the
+        first member in the queue once their turn is HEADS_UP_TIME away or
+        less (feature 11).
 
         in_voice holds the members in the session's voice channel now. When a
         turn is due, the readers first in the queue who are not in it are
@@ -444,10 +464,23 @@ class ReadingSession:
             if now >= self.next_turn_at:
                 while self.queue and in_voice is not None and self.queue[0] not in in_voice:
                     events.append(ReaderSkipped(self.queue.pop(0)))
-                if not self.queue:
-                    self.end(EndReason.QUEUE_EMPTY, now)
+                if self.queue and self.waiting_until is not None:
+                    # Someone joined while the session waited: they are told
+                    # now, and read HEADS_UP_TIME later, like every reader.
+                    self.waiting_until = None
+                    self.next_turn_at = now + HEADS_UP_TIME
+                elif self.queue:
+                    events.append(self._start_turn(now))
+                elif not self.queue_open:
+                    self.end(EndReason.QUEUE_EMPTY, now)  # nobody can join a closed queue
                     return events
-                events.append(self._start_turn(now))
+                else:
+                    if self.waiting_until is None:
+                        self.waiting_until = self.next_turn_at + EMPTY_QUEUE_WAIT
+                        events.append(WaitingForReaders(ends_at=self.waiting_until))
+                    if now >= self.waiting_until:
+                        self.end(EndReason.QUEUE_EMPTY, now)
+                    return events
         if self._heads_up_due(now, self.next_turn_at):
             self.warned_reader_id = self.queue[0]
             events.append(ReaderWarned(reader_id=self.queue[0], turn_starts_at=self.next_turn_at))
@@ -461,6 +494,10 @@ class ReadingSession:
             return self.start_by
         if self.paused_at is not None:
             return self.paused_at + MAX_PAUSE_TIME
+        if self.waiting_until is not None:
+            # Someone joining wakes the session up; otherwise, it ends when the
+            # wait is over, or sooner if its time runs out for another turn.
+            return min(self.waiting_until, self._ends_at() - MIN_TURN_TIME)
         times = [self.next_turn_at - HEADS_UP_TIME, self.next_turn_at]
         if self.current is not None:
             times.append(self.current.ends_at)

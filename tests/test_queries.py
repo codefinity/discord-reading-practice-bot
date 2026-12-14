@@ -53,6 +53,7 @@ def test_the_card_shows_a_session_waiting_to_start(use_cases):
         next_turn_at=None,
         queue=(READER_A,),
         queue_open=True,
+        waiting_until=None,
         paused_at=None,
         resumes_by=None,
         turns_taken=0,

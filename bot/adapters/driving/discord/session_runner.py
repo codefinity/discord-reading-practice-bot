@@ -29,6 +29,7 @@ from bot.adapters.driving.discord.ui.notices import (
     reader_skipped_notice,
     resumed_notice,
     turn_started_notice,
+    waiting_notice,
 )
 from bot.adapters.driving.discord.ui.session_panel import (
     COUNTDOWN_STEP,
@@ -45,6 +46,7 @@ from bot.core.domain.reading_session import (
     ReaderWarned,
     SessionEnded,
     TurnStarted,
+    WaitingForReaders,
 )
 from bot.core.ports.driving.queries.reading_session import SessionView
 
@@ -149,6 +151,8 @@ class SessionRunner:
                     self._add_notice(heads_up_notice(event))
                 case ReaderSkipped():
                     self._add_notice(reader_skipped_notice(event))
+                case WaitingForReaders():
+                    self._add_notice(waiting_notice(event))
                 case PauseTimedOut(reader_id=reader_id):
                     self._add_notice(resumed_notice(reader_id, timed_out=True))
         if progress.next_due is None:

@@ -360,11 +360,14 @@ def test_a_session_not_started_within_15_minutes_is_cancelled(runner, channel, c
     assert "didn't start the session within 15 minutes" in card.embed.description
 
 
-def test_the_session_ends_when_everyone_leaves_the_queue(started, channel, use_cases, clock, run):
-    card = channel.sent[-1]
+def test_with_nobody_in_the_queue_the_session_waits_5_minutes_then_ends(started, channel, use_cases, clock, run):
     run(use_cases.leave_queue.execute(ReaderRequest(CHANNEL_ID, READER_A)))
-    assert step(started, clock, run, 60) is True
-    assert "Nobody in the voice channel was waiting in the queue" in card.embed.description
+    assert step(started, clock, run, 60) is False
+    card = channel.sent[-1]
+    assert card.content.startswith("⏳ The queue is empty. Click **Join queue** to read: the session ends <t:")
+    assert mentioned(card) == []
+    assert step(started, clock, run, 360) is True
+    assert "Nobody joined the queue in the 5 minutes after it emptied" in card.embed.description
 
 
 def test_a_session_the_bot_can_no_longer_post_in_is_aborted(runner, channel, use_cases, clock, run, history):
